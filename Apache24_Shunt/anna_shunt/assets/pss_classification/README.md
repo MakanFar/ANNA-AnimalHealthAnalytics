@@ -7,7 +7,7 @@ This repository contains code for the paper titled **"Diagnosis and classificati
 
 1. Clone the repo
    ```sh
-   git clone 
+   git clone https://github.com/MakanFar/pss_classification.git
    ```
 2. Install all the dependecies using pip
    ```sh
