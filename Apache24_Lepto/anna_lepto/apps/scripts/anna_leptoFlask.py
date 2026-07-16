@@ -47,7 +47,7 @@ def leptospirosis():
     try:
         pre = clf.predict(data_path=lepto_data.astype(lepto_d), use_mat=False)
         prediction = [int(pred_int) for pred_int in pre]
-    except:
+    except Exception:
         logger2.debug("{}".format(traceback.format_exc()))
         prediction = -1
     end_time = time.perf_counter()

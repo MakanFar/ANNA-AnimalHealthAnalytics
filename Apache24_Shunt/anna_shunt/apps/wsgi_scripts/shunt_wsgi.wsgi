@@ -2,6 +2,6 @@
 
 import sys
 
-sys.path.insert(0, 'C:\\Apache24_Shunt\\anna_shunt\\app\\scripts')
+sys.path.insert(0, 'C:\\Apache24_Shunt\\anna_shunt\\apps\\scripts')
 
 from anna_shuntFlask import app as application

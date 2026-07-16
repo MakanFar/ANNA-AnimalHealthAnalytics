@@ -40,7 +40,7 @@ def tommy_addisons():
     json_data = request.json
     try:
         tommy_data = pd.DataFrame(json.loads(json_data)) #Restore the whole dataframe. #For More than 1 rows of data:
-    except:
+    except Exception:
         tommy_data = pd.DataFrame(json.loads(json_data), index=[0]) #For only have one data:
     output_list = []
     total_run_iter = len(tommy_data)

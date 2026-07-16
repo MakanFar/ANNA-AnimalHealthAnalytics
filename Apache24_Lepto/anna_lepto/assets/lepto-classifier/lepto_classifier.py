@@ -1,9 +1,16 @@
+import os
 import pickle
 
 import numpy as np
 import pandas as pd
 
-wd = 'C:/Apache24_Lepto/anna_lepto/assets/lepto-classifier/' #Working Directory
+# Working directory holding the model .pkl files and reference CSVs (data/).
+# Defaults to this file's own directory so the classifier is portable; override
+# with the LEPTO_CLASSIFIER_DIR environment variable if the data lives elsewhere.
+wd = os.getenv(
+    'LEPTO_CLASSIFIER_DIR',
+    os.path.join(os.path.dirname(os.path.realpath(__file__)), ''),
+)
 
 class LeptoClassifier():
     def __init__(self,):

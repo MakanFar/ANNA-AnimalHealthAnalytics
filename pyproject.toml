@@ -1,0 +1,36 @@
+[project]
+name = "anna-animal-health-analytics"
+version = "1.0.0"
+description = "Computational server linking veterinary EHR data to machine-learning classifiers (UC Davis SVM)."
+readme = "README.md"
+requires-python = ">=3.7"
+license = { text = "AGPL-3.0-or-later" }
+authors = [
+    { name = "Chun Yin (Kelvin) Kong" },
+    { name = "Picasso Vasquez" },
+    { name = "Makan Farhoodi" },
+    { name = "Chris Brandt" },
+    { name = "Titus C. Brown" },
+    { name = "Krystle L. Reagan" },
+    { name = "Allison Zwingenberger" },
+    { name = "Stefan M. Keller" },
+]
+
+[project.urls]
+Homepage = "https://github.com/MakanFar/ANNA-AnimalHealthAnalytics"
+Publication = "https://doi.org/10.48550/arXiv.2410.14625"
+
+[tool.ruff]
+# Generous line length: this is legacy scientific code with long column lists.
+line-length = 200
+# Notebooks are exploratory; lint the server code, not the analysis notebooks.
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+# High-signal baseline: pyflakes (F) catches real bugs such as undefined names
+# and unused imports (the class of bug that hid the broken /shunt route); E9
+# catches syntax/indentation errors. Stricter style rules can be enabled later.
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

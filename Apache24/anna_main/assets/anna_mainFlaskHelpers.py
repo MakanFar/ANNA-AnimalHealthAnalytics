@@ -20,12 +20,13 @@ from anna_mainFlaskSupplementalFunc import tommy_preprocessing, lepto_preprocess
 def tommypy(patient_id, date, sessionid, app_route):
     time_tommy_start = time.perf_counter()
     # End of Import
+    time_fetch = time_tommy_start  # ensure bound even when patient_id/date are missing
     if patient_id is not None and date is not None:
         try:
             cbc_raw, chemua_raw = process_xml_parallel(patient_id, date, chmua_date_range=True, micro=False, immu=False) #For TommyPy that reduce fetching:
             time_fetch = time.perf_counter()
             logging.info('Session {} - {}: Fetched Date-Specifc Data: Time used: {}s'.format(sessionid, app_route, round(time_fetch - time_tommy_start, 4)))
-        except:
+        except Exception:
             time_fetch = time.perf_counter()
             logging.debug('Session {} - {}: Unable to fetch date-specific data.'.format(sessionid, app_route))
             cbc_raw = None
@@ -56,7 +57,7 @@ def tommypy(patient_id, date, sessionid, app_route):
                         classifier_timestamp = tommy_result_database_write_sql(patient_id, prediction, TestID_cbc, Date_cbc, TestID_chem, Date_chem)
                         time_predicted = time.perf_counter()
                         logging.info('Session {} - {}: Successful Prediction. Time used: {}s.'.format(sessionid, app_route, round(time_predicted - time_fetch, 4)))
-                    except:
+                    except Exception:
                         logging.debug('{}'.format(traceback.format_exc()))
                         prediction, TestID_cbc, TestID_chem, classifier_timestamp = failed_prediction_tommy_addisons()
                         time_predicted = time.perf_counter()
@@ -82,12 +83,14 @@ def tommypy(patient_id, date, sessionid, app_route):
 def leptospirosis(patient_id, date, sessionid, app_route):
     time_start = time.perf_counter()
     # End of Import
+    result_dict = None  # ensure bound even when patient_id/date are missing
+    time_fetch = time_start
     if patient_id is not None and date is not None:
         try:
             result_dict, url_dict = process_xml_parallel(patient_id, date, chmua_date_range=True, micro=True, immu=True)
             time_fetch = time.perf_counter()
             logging.info('Session {} - {}: Fetched Date-Specifc Data: Time used: {}s'.format(sessionid, app_route, round(time_fetch - time_start, 4)))
-        except:
+        except Exception:
             result_dict = None
             logging.debug('{}'.format(traceback.format_exc()))
             time_fetch = time.perf_counter()
@@ -109,19 +112,19 @@ def leptospirosis(patient_id, date, sessionid, app_route):
                 try:
                     TestID_MAT = np.array(lepto_testids['TestID_mat']).tolist()
                     Date_MAT = np.array(lepto_testids['Date_mat']).tolist()
-                except:
+                except Exception:
                     TestID_MAT = ['NoTest' for x in range(len(prediction))]
                     Date_MAT = ['NoTest' for x in range(len(prediction))]
                 try:
                     TestID_leptoPCR = np.array(lepto_testids['TestID_leptoPCR']).tolist()
                     Date_leptoPCR = np.array(lepto_testids['Date_leptoPCR']).tolist()
-                except:
+                except Exception:
                     TestID_leptoPCR = ['NoTest' for x in range(len(prediction))]
                     Date_leptoPCR = ['NoTest' for x in range(len(prediction))]
                 try:
                     TestID_leptoLF = np.array(lepto_testids['TestID_leptoLF']).tolist()
                     Date_leptoLF = np.array(lepto_testids['Date_leptoLF']).tolist()
-                except:
+                except Exception:
                     TestID_leptoLF = ['NoTest' for x in range(len(prediction))]
                     Date_leptoLF = ['NoTest' for x in range(len(prediction))]
                 time_predicted = time.perf_counter()
@@ -133,7 +136,7 @@ def leptospirosis(patient_id, date, sessionid, app_route):
                 prediction, TestID_cbc, TestID_chem, TestID_ua, TestID_MAT, TestID_leptoPCR, TestID_leptoLF, classifier_timestamp  = failed_prediction_leptospirosis()
                 time_predicted = time.perf_counter()
                 logging.info('Session {} - {}: Unsuccessful Prediction. Time used: {}s.'.format(sessionid, app_route, round(time_predicted - time_fetch, 4)))
-        except:
+        except Exception:
             logging.debug('{}'.format(traceback.format_exc()))
             prediction, TestID_cbc, TestID_chem, TestID_ua, TestID_MAT, TestID_leptoPCR, TestID_leptoLF, classifier_timestamp = failed_prediction_leptospirosis()
             time_predicted = time.perf_counter()
@@ -143,7 +146,34 @@ def leptospirosis(patient_id, date, sessionid, app_route):
         prediction, TestID_cbc, TestID_chem, TestID_ua, TestID_MAT, TestID_leptoPCR, TestID_leptoLF, classifier_timestamp = failed_prediction_leptospirosis()
         time_predicted = time.perf_counter()
         logging.info('Session {} - {}: Unsuccessful Prediction. Time used: {}s.'.format(sessionid, app_route, round(time_predicted - time_fetch, 4)))
-    data_return = {'leptoResult': prediction, 'classifierFirstRunDateTime': classifier_timestamp, 
-                   'testIDs': {'TestID_cbc': TestID_cbc, 'TestID_chem': TestID_chem, 'TestID_ua': TestID_ua, 
+    data_return = {'leptoResult': prediction, 'classifierFirstRunDateTime': classifier_timestamp,
+                   'testIDs': {'TestID_cbc': TestID_cbc, 'TestID_chem': TestID_chem, 'TestID_ua': TestID_ua,
                                'TestID_leptoMAT': TestID_MAT, 'TestID_leptoPCR': TestID_leptoPCR, 'TestID_leptoLF': TestID_leptoLF}}
     return data_return
+
+
+### Portosystemic Shunt
+def shunt(patient_id, date, sessionid, app_route):
+    """Main-server entry point for the portosystemic-shunt (PSS) classifier.
+
+    NOTE: The data-fetch + preprocessing pipeline that turns raw EHR lab data
+    into the one-hot encoded feature frame expected by the shunt Flask server
+    (see assets/pss_classification and Apache24_Shunt) is not yet implemented on
+    the main server. The previous revision referenced ``shunt_anna_mini`` /
+    ``get_patient_id_n_date_anna_mini``, which never existed, so every request
+    raised ``NameError``.
+
+    Until the preprocessing is supplied, this returns an explicit "unavailable"
+    result instead of raising, so callers still receive well-formed JSON. The
+    shunt Flask server itself (Apache24_Shunt) works when fed a prepared frame
+    directly; only the main-server glue is missing.
+    """
+    logging.warning(
+        'Session {} - {}: Shunt main-server pipeline not implemented; returning unavailable result.'.format(
+            sessionid, app_route))
+    return {
+        'shuntResult': [-1],
+        'classifierFirstRunDateTime': ['NA'],
+        'testIDs': {'TestID_cbc': ['NA'], 'TestID_chem': ['NA']},
+        'error': 'main-server shunt integration not implemented',
+    }
