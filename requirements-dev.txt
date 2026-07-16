@@ -1,0 +1,9 @@
+# Dependencies for running the test suite and linters (see pyproject.toml).
+# The production servers use the pinned lists in requirements-main.txt /
+# requirements-tommypy.txt; these are just what CI needs to import the pure
+# helper modules and run the tests.
+pandas
+numpy
+requests
+pytest
+ruff
