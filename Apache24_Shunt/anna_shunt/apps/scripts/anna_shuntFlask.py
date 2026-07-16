@@ -6,7 +6,6 @@ import time
 import pandas as pd
 import sys
 
-import traceback
 import json
 
 
@@ -41,7 +40,7 @@ def shunt():
     json_data = request.json
     try:
         data = pd.DataFrame(json.loads(json_data))
-    except:
+    except Exception:
         data = pd.DataFrame(json.loads(json_data), index=[0])
     
     model_pss = app.config['ShuntClassifier_pss']

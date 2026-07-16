@@ -1,8 +1,7 @@
 ## ANNA Supplemental Function Python Scripts:
 import pandas as pd
 import numpy as np
-import platform
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import os
 import concurrent.futures
 import xml.etree.ElementTree as ET
@@ -10,15 +9,20 @@ import logging
 import time
 import requests
 import traceback
-import MySQLdb
 import re
+from functools import lru_cache
 
-## Read Required Files:
-lepto_breed_groups = pd.read_csv("Breed_group_stratification.csv")
+import anna_config
 
 # Variables Define
-tommy_url = 'http://127.0.0.1:5001/tommy_addisons'
-lepto_url = 'http://127.0.0.1:5002/leptospirosis'
+tommy_url = anna_config.TOMMY_URL
+lepto_url = anna_config.LEPTO_URL
+
+
+## Read Required Files (lazily, so importing this module has no side effects):
+@lru_cache(maxsize=1)
+def get_lepto_breed_groups():
+    return pd.read_csv(anna_config.BREED_GROUPS_CSV)
 tommy_cols = {"Anion Gap" : "float64","Sodium" : "float64","Potassium" : "float64","Chloride" : "float64",
               "HCO3" : "float64","Phosphorus" : "float64","Calcium" : "float64","BUN" : "float64",
               "Creatinine" : "float64","Glucose" : "float64","Total Pr" : "float64","Albumin" : "float64",
@@ -251,19 +255,9 @@ def divergent_var_rename(data):
 
 def df_merge_string_clean(input):
     output = input.copy()
-    # This function is in use within df_merge(), at the last after getting final_merge:
-    pattern = r'[^\d.]'
-    meta_cols = ['PatientID', 'Breed', 'Sex', 'Age', 'Weight', 'Date', 'Procedures', 'Procedures_group', 'TestID',
-                 'PatientID', 'Breed', 'Sex', 'Age', 'Weight', 'Date', 'Procedures', 'Procedures_group', 'TestID',
-                 'Sex', 'Age', 'Weight', 'Date', 'Procedures', 'Procedures_group', 'TestID'] # Not used in here, just for reference.
-    
-    string_vars_cols = ['Color', 'Clarity','GLUCOSE_URINE', 'KETONES_URINE', 'BILIRUBIN_URINE', 'HEMOPROTEIN_URINE', 
-                        'LIPID_LAYER', 'WBC_URINE', 'RBC_URINE', 'CYRSTALS_URINE', 
-                        'EPITHELIAL_CELLS_TRANSITIONAL','EPITHELIAL_CELLS_SQUAMOUS', 'EPITHELIAL_CELLS_RENAL',
-                        'EPITHELIAL_CELLS_CAUDATE', 'CASTS_HYALINE', 'CAST_GRANULAR',
-                        'CAST_WAXY', 'CAST_CELLULAR', 'BACTERIA', 'LIPID_DROPLETS', 'SPERM','OTHER', 'RBC_Morphology', 'Plt_Comment','Result_Comment']
-    
-    numeric_vars_cols = ['SPECIFIC_GRAVITY', 'PH_URINE', 'PROTEIN_URINE', 'SEDIMENT_VOLUME', 'VOLUME_URINE', 'CREATININE_URINE', 'TP_QUANT_URINE', 'URINE_PC_RATIO'
+    # This function is in use within df_merge(), at the last after getting final_merge.
+    # Only the numeric columns below are coerced; string/meta columns are left as-is.
+    numeric_vars_cols = ['SPECIFIC_GRAVITY', 'PH_URINE', 'PROTEIN_URINE', 'SEDIMENT_VOLUME', 'VOLUME_URINE', 'CREATININE_URINE', 'TP_QUANT_URINE', 'URINE_PC_RATIO',
                          'Albumin', 'Alkaline_Phosphatase', 'ALP', 'ALT', 'AST', 'Bilirubin_Total', 'Bili Total',
                          'BUN', 'Calcium', 'Magnesium', 'Cholesterol', 'Creatine_Kinase', 'Creatine Kinase', 'Creatinine', 'GGT', 'Globulin', 'Glucose', 
                          'Hemolysis_Index', 'Icteric_Index', 'Lipemic_Index', 'Hemolysis Index', 'Icteric Index', 'Lipemic Index',
@@ -332,7 +326,7 @@ def micro_immu_procedure_filter(data):
 def chem_ua_split(data):
     # based on df_merge_update_v2 (Seemed not working:)
     # Now based on mapping procedure codes
-    mapping_csv = pd.read_csv('C:/Apache24/anna_main/assets/Procedures_group_v5.csv')
+    mapping_csv = pd.read_csv(anna_config.PROCEDURES_GROUP_CSV)
     mapping = dict(mapping_csv.values)
     
     data["Procedures_group"] = data["Procedures"].replace(mapping)
@@ -402,7 +396,7 @@ def tommy_preprocessing(tommy_df):
         default_term = default_list[i]
         try:
             tommy_df.rename(columns={divergent_term:default_term}, inplace=True)
-        except:
+        except Exception:
             pass
 
     final_cols = ['Date','TestID_chem','TestID_cbc'] + list(tommy_cols.keys())
@@ -461,6 +455,7 @@ def lepto_preprocessing(lepto_df, use_mat=False):
     if 'Glucose' in lepto_df.columns:
         lepto_df['Glucose'] = lepto_df['Glucose'].apply(lambda x: x.split(';')[0] if isinstance(x, str) else x)
  
+    lepto_breed_groups = get_lepto_breed_groups()
     breed_dict = dict(zip(lepto_breed_groups["Name"], lepto_breed_groups["AKC Group"]))
     if 'Breed' in lepto_df.columns:
         lepto_df['Breed'] = lepto_df['Breed'].apply(lambda i: i if i in list(breed_dict.keys()) else 'Other')
@@ -527,7 +522,7 @@ def convert_ua_for_lepto_clf(value, col):
             else:
                 print('Unable to determine urine glucose conversion, value given: {}'.format(value))
                 return None
-        except:
+        except Exception:
             return None
     elif col == 'Urine Protein':
             try:
@@ -550,29 +545,13 @@ def convert_ua_for_lepto_clf(value, col):
                 else:
                     print('Unable to determine urine protein conversion, value given: {}'.format(value))
                     return None
-            except:
+            except Exception:
                 return None
 
 # Data Merge
 def df_merge(result_dict, date, micro_need=False, immu_need=False):
     date = datetime.strptime(date, '%Y-%m-%d').date()
-    # Need to check colunm name:
-    UA_cols = ['PatientID', 'Breed', 'Sex', 'Age', 'Weight', 'Date', 'Procedures', 'Procedures_group', 'TestID', 
-               'Color', 'Clarity', 'SPECIFIC_GRAVITY', 'PH_URINE', 'PROTEIN_URINE',
-               'GLUCOSE_URINE', 'KETONES_URINE', 'BILIRUBIN_URINE',
-               'HEMOPROTEIN_URINE', 'SEDIMENT_VOLUME', 'VOLUME_URINE', 'LIPID_LAYER', 'WBC_URINE',
-               'RBC_URINE', 'CYRSTALS_URINE', 'CREATININE_URINE', 'TP_QUANT_URINE', 'URINE_PC_RATIO',
-               'EPITHELIAL_CELLS_TRANSITIONAL','EPITHELIAL_CELLS_SQUAMOUS', 'EPITHELIAL_CELLS_RENAL',
-               'EPITHELIAL_CELLS_CAUDATE', 'CASTS_HYALINE', 'CAST_GRANULAR',
-               'CAST_WAXY', 'CAST_CELLULAR', 'BACTERIA', 'LIPID_DROPLETS', 'SPERM',
-               'OTHER']
-
-    CHEM_cols = ['PatientID', 'Breed', 'Sex', 'Age', 'Weight', 'Date', 'Procedures', 'Procedures_group', 'TestID',
-                 'Albumin', 'Alkaline_Phosphatase', 'ALT', 'AST', 'Bilirubin_Total', 'BUN', 'Calcium', 'Magnesium', 'Cholesterol',
-                 'Creatine_Kinase', 'Creatinine', 'GGT', 'Globulin', 'Glucose', 'Hemolysis_Index', 'Icteric_Index',
-                 'Lipemic_Index', 'Phosphorus', 'Total_Protein', 'Anion_Gap', 'Chloride', 'Sodium', 'Potassium', 'HCO3',
-                 'Folate_Immulite', 'Creatine_KinaseOld']
-
+    # CBC columns to keep after fetching. (CHEM/UA column selection lives in chem_ua_split.)
     CBC_cols = ['Sex', 'Age', 'Weight', 'Date', 'Procedures',
                 'Procedures_group', 'TestID', 'RBC', 'Hgb', 'Hct', 'MCV', 'MCH',
                 'MCHC', 'RDW', 'RBC_Morphology', 'WBCCorr', 'WBC', 'Neut', 'Lymph', 'Mono',
@@ -704,24 +683,25 @@ def df_merge(result_dict, date, micro_need=False, immu_need=False):
 
 # MySQL Implementation
 def lepto_result_database_write_sql(patientid, prediction, testid_cbc, date_cbc, testid_chem, date_chem, testid_ua, date_ua, testid_mat, date_mat, testid_leptoPCR, date_leptoPCR, testid_leptoLF, date_leptoLF):
-    host_ip = "localhost"
+    import MySQLdb  # imported lazily so the module can be imported without a MySQL client
     sql_username = os.getenv("ANNA_FULL_SQL_USERNAME")
     sql_password = os.getenv("ANNA_FULL_SQL_PASSWORD")
-    
-    mydb = MySQLdb.connect(host=host_ip,
+
+    mydb = MySQLdb.connect(host=anna_config.SQL_HOST,
                           user=sql_username,
                           password=sql_password,
-                          database="classifier_firstrun")
-    timenow = datetime.datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
+                          database=anna_config.SQL_DATABASE)
+    timenow = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
     # Modify Datetime Object to string
-    date_cbc = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_cbc]
-    date_chem = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_chem]
-    date_ua = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_ua]
-    date_mat = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_mat]
-    date_leptoPCR = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_leptoPCR]
-    date_leptoLF = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_leptoLF]
+    date_cbc = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_cbc]
+    date_chem = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_chem]
+    date_ua = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_ua]
+    date_mat = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_mat]
+    date_leptoPCR = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_leptoPCR]
+    date_leptoLF = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_leptoLF]
     classifier_timestamp_list = []
     for i in range(len(prediction)):
+        c = None
         try:
             c=mydb.cursor()
             tmp_testid_cbc = testid_cbc[i]
@@ -745,27 +725,29 @@ def lepto_result_database_write_sql(patientid, prediction, testid_cbc, date_cbc,
                 tmp_data = pd.DataFrame(c.fetchall(), columns=[i[0] for i in c.description])
                 classifier_timestamp_list.append(tmp_data["ClassifierFirstRunDateTime"].iloc[0])
                 # do nothing
-        except:
+        except Exception:
             logging.debug("{}".format(traceback.format_exc()))
         finally:
-            c.close()# Close the cursor
+            if c is not None:
+                c.close()# Close the cursor
     mydb.close() #Close the connection
     return classifier_timestamp_list
 
 def tommy_result_database_write_sql(patientid, prediction, testid_cbc, date_cbc, testid_chem, date_chem):
-    host_ip = "localhost"
+    import MySQLdb  # imported lazily so the module can be imported without a MySQL client
     sql_username = os.getenv("ANNA_FULL_SQL_USERNAME")
     sql_password = os.getenv("ANNA_FULL_SQL_PASSWORD")
 
-    mydb = MySQLdb.connect(host=host_ip,
+    mydb = MySQLdb.connect(host=anna_config.SQL_HOST,
                           user=sql_username,
                           password=sql_password,
-                          database="classifier_firstrun")
-    timenow = datetime.datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
-    date_cbc = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_cbc]
-    date_chem = [x.strftime('%Y-%m-%d') if isinstance(x, datetime.date) else x for x in date_chem]
+                          database=anna_config.SQL_DATABASE)
+    timenow = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
+    date_cbc = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_cbc]
+    date_chem = [x.strftime('%Y-%m-%d') if isinstance(x, date) else x for x in date_chem]
     classifier_timestamp_list = []
     for i in range(len(prediction)):
+        c = None
         try:
             # input is list:
             c=mydb.cursor()
@@ -784,9 +766,10 @@ def tommy_result_database_write_sql(patientid, prediction, testid_cbc, date_cbc,
                 tmp_data = pd.DataFrame(c.fetchall(), columns=[i[0] for i in c.description])
                 classifier_timestamp_list.append(tmp_data["ClassifierFirstRunDateTime"].iloc[0])
                 # do nothing but to obtain timestamp from MySQL.
-        except:
+        except Exception:
             logging.debug("{}".format(traceback.format_exc()))
         finally:
-            c.close()# Close the cursor
+            if c is not None:
+                c.close()# Close the cursor
     mydb.close() #Close the connection
     return classifier_timestamp_list

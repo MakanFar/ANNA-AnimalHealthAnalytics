@@ -2,6 +2,6 @@
 
 import sys
 
-sys.path.insert(0, 'C:\\Apache24_Tommy\\anna_tommypy\\app\\scripts')
+sys.path.insert(0, 'C:\\Apache24_Tommy\\anna_tommypy\\apps\\scripts')
 
 from anna_tommyFlask import app as application
